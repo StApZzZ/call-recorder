@@ -80,10 +80,38 @@ partial class Calls
         if (mix == null) { SuspendPreview(); return; }
         icon.ShowBalloonTip(4000, "Запись началась", mode == 0 ? "Только звук" : "Экран и звук", ToolTipIcon.Info);
     }
-    void PromptStart()
+    void PromptStart(string[] apps)
     {
-        ShowNotice(new Notice("Начался созвон?", "Начать запись? Остановить её можно в меню значка «Созвоны».",
-            ("Только звук", () => QuickStart(0)), ("Экран и звук", () => QuickStart(1))));
+        var known = apps.Where(app => app.Length > 0).ToArray();
+        string names = string.Join(", ", apps.Select(AppExclusions.Label));
+        var popup = new Notice("Начался созвон?", "Микрофон использует " + names.Replace("&", "&&"),
+            ("Только звук", () => QuickStart(0)), ("Экран и звук", () => QuickStart(1)));
+        if (known.Length > 0)
+        {
+            popup.ClientSize = new Size(398, 192);
+            var ignore = new Button
+            {
+                Bounds = new Rectangle(16, 140, 366, 38),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.White,
+                Text = "Не напоминать для " + AppExclusions.Label(known[0]).Replace("&", "&&"),
+                AutoEllipsis = true
+            };
+            ignore.FlatAppearance.BorderSize = 0;
+            popup.Controls.Add(ignore);
+            ComboBox? choices = null;
+            if (known.Length > 1)
+            {
+                choices = new ComboBox { Bounds = new Rectangle(16, 145, 178, 32), DropDownStyle = ComboBoxStyle.DropDownList, DropDownWidth = 330 };
+                choices.Items.AddRange(known.Select(AppExclusions.Label).ToArray());
+                choices.SelectedIndex = 0;
+                popup.Controls.Add(choices);
+                ignore.Bounds = new Rectangle(203, 140, 179, 38);
+                ignore.Text = "Не напоминать";
+            }
+            ignore.Click += (_, _) => ChangeExclusion(known[choices?.SelectedIndex ?? 0], true);
+        }
+        ShowNotice(popup);
     }
     void PromptStop()
     {

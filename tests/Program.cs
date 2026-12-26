@@ -13,7 +13,33 @@ Check(d.Update(6000, true, false) && !d.Update(7000, true, false), "single remin
 Check(!d.Update(8000, false, false) && !d.Update(10000, true, false), "brief mute");
 Check(!d.Update(23000, true, false) && d.Update(26000, true, false), "next call");
 Check(!d.Update(40000, true, true) && !d.Update(44000, true, false), "recording suppression");
-Console.WriteLine("Windows microphone session scan: " + CallDetector.OtherMicActive());
+Console.WriteLine("Windows microphone session count: " + CallDetector.MicrophoneApps().Length);
+var settings = Directory.CreateTempSubdirectory("ExclusionTests-");
+try
+{
+    string path = Path.Combine(settings.FullName, "apps.json");
+    var rules = new AppExclusions(path);
+    var codex = AppExclusions.Identify(@"C:\Program Files\WindowsApps\OpenAI.Codex_26.1_x64__example\app\ChatGPT.exe", "ChatGPT");
+    var updated = AppExclusions.Identify(@"D:\WindowsApps\OpenAI.Codex_27.0_x64__example\app\resources\codex.exe", "codex");
+    Check(rules.Filter([codex, updated]).Length == 0, "Codex excluded across versions");
+    Check(rules.Filter([codex, "Zoom.exe", "zoom.exe"]).SequenceEqual(["Zoom.exe"]), "other call still active");
+    Check(rules.Filter([AppExclusions.Identify(@"C:\Apps\ChatGPT.exe", "ChatGPT")]).Length == 1, "standalone ChatGPT unaffected");
+    rules.Set("Zoom.exe", true);
+    Check(new AppExclusions(path).Filter(["zoom.exe", codex, ""]).SequenceEqual([""]), "persistent exclusions and unknown session");
+    rules.Set(codex, false);
+    rules.Set("zoom.exe", false);
+    Check(new AppExclusions(path).Filter([codex, "Zoom.exe"]).Length == 2, "restore even after restart");
+    var call = new CallDetector();
+    bool Tick(long time, params string[] apps) => call.Update(time, rules.Filter(apps).Length > 0, false);
+    rules.Set(codex, true);
+    Check(!Tick(0, codex) && !Tick(4000, codex) && !Tick(5000, codex, "Zoom.exe") && Tick(8000, codex, "Zoom.exe"), "only a real call triggers the reminder");
+    var finish = new CallEndDetector();
+    bool End(long time, params string[] apps) => finish.Update(time, rules.Filter(apps).Length > 0);
+    for (int i = 0; i < 4; i++) End(i * 1000, codex, "Zoom.exe");
+    for (int i = 4; i < 24; i++) End(i * 1000, codex);
+    Check(End(24000, codex), "excluded app cannot keep call alive");
+}
+finally { settings.Delete(true); }
 
 var end = new CallEndDetector();
 bool Poll(int from, int through, bool active)

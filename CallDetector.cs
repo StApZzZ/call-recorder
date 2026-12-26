@@ -28,10 +28,11 @@ internal sealed class CallDetector
 
     public static bool IsOther(uint pid, int current) => pid != 0 && pid != current;
 
-    public static bool OtherMicActive()
+    public static string[] MicrophoneApps()
     {
         using var devices = new MMDeviceEnumerator();
-        bool found = false, scanned = false;
+        var apps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool scanned = false;
         foreach (var endpoint in devices.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
         {
             using (endpoint)
@@ -42,14 +43,15 @@ internal sealed class CallDetector
                     {
                         using var session = sessions[i];
                         if (session.State == AudioSessionState.AudioSessionStateActive &&
-                            IsOther(session.GetProcessID, Environment.ProcessId)) found = true;
+                            IsOther(session.GetProcessID, Environment.ProcessId))
+                            apps.Add(AppExclusions.FromProcess((int)session.GetProcessID));
                     }
                     scanned = true;
                 }
                 catch (System.Runtime.InteropServices.COMException) { }
         }
         if (!scanned) throw new InvalidOperationException("Микрофоны недоступны");
-        return found;
+        return apps.ToArray();
     }
 }
 

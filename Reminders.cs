@@ -1,7 +1,32 @@
 partial class Calls
 {
     readonly CallEndDetector ending = new();
-    readonly CallDetector detector = new();
+    CallDetector detector = new();
+    readonly AppExclusions exclusions = new();
+    readonly ToolStripMenuItem ignoredMenu = new("Исключённые приложения");
+    void RefreshExclusions()
+    {
+        ignoredMenu.DropDownItems.Clear();
+        foreach (var app in exclusions.Items)
+            ignoredMenu.DropDownItems.Add("Вернуть уведомления для " + AppExclusions.Label(app).Replace("&", "&&"),
+                null, (_, _) => ChangeExclusion(app, false));
+        if (ignoredMenu.DropDownItems.Count == 0)
+            ignoredMenu.DropDownItems.Add("Список пуст").Enabled = false;
+    }
+    void ChangeExclusion(string app, bool ignore)
+    {
+        try { exclusions.Set(app, ignore); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show("Не удалось сохранить исключения. " + e.Message, "Созвоны");
+            return;
+        }
+        if (ignore) Dismiss();
+        bannerUntil = 0;
+        detector = new CallDetector();
+        icon.ShowBalloonTip(4000, "Созвоны", AppExclusions.Label(app) + (ignore ?
+            " больше не вызывает напоминаний. Вернуть их можно в меню трея." : " снова вызывает напоминания."), ToolTipIcon.Info);
+    }
     readonly CheckBox remind = new() { Checked = true, Text = "Напоминать о начале и конце звонка" };
     long nextScan, bannerUntil;
     bool scanning, suspended;
@@ -13,6 +38,9 @@ partial class Calls
         icon.DoubleClick += (_, _) => RestoreWindow();
         var menu = new ContextMenuStrip();
         menu.Items.Add("Открыть", null, (_, _) => RestoreWindow());
+        menu.Items.Add(ignoredMenu);
+        menu.Opening += (_, _) => RefreshExclusions();
+        if (exclusions.LoadFailed) icon.ShowBalloonTip(5000, "Созвоны", "Не удалось прочитать список исключений.", ToolTipIcon.Warning);
         SetupActions(menu); menu.Items.Add("Выход", null, (_, _) => { RestoreWindow(); Close(); });
         icon.ContextMenuStrip = menu;
         remind.CheckedChanged += (_, _) => { Dismiss(); ending.Reset(); bannerUntil = 0; remind.Text = "Напоминать о начале и конце звонка"; };
@@ -45,8 +73,10 @@ partial class Calls
         try
         {
             var recording = mix;
-            bool active = await Task.Run(CallDetector.OtherMicActive);
+            var sessions = await Task.Run(CallDetector.MicrophoneApps);
             if (IsDisposed || switching || !remind.Checked) return;
+            var apps = exclusions.Filter(sessions);
+            bool active = apps.Length > 0;
             remind.Text = "Напоминать о начале и конце звонка";
             if (recording != mix || busy) return;
             bool started = detector.Update(now, active, mix != null);
@@ -57,7 +87,7 @@ partial class Calls
             }
             if (!started) return;
             bannerUntil = Environment.TickCount64 + 30000;
-            PromptStart();
+            PromptStart(apps);
         }
         catch (Exception)
         {
