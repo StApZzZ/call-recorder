@@ -100,7 +100,8 @@ partial class Calls : Form
         action = B("Начать запись", 24, 431, 480, 54, async (_, _) => { if (mix == null) Start(); else await Stop(); }); action.Font = new Font(Font, FontStyle.Bold); action.ForeColor = Color.White;
         refresh = B("Обновить устройства", 24, 496, 234, 41, (_, _) => Reload());
         B("Папка записей", 270, 496, 234, 41, (_, _) => { try { Directory.CreateDirectory(folder); Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true }); } catch (Exception e) { MessageBox.Show(e.Message); } });
-        B("Исключения", 354, 548, 150, 38, (_, _) => ShowPicker()).ForeColor = blue;
+        B("Автозапись", 211, 548, 139, 38, (_, _) => ShowPicker(true)).ForeColor = blue;
+        B("Исключения", 358, 548, 146, 38, (_, _) => ShowPicker()).ForeColor = blue;
         SetupReminders(); ResumeLayout(true);
         timer.Tick += async (_, _) => await Tick();
         FormClosing += async (_, e) => { if (switching || busy) { e.Cancel = true; return; } if (mix != null) { e.Cancel = true; await Stop(); return; } timer.Stop(); Release(); icon.Dispose(); devices.Dispose(); };
@@ -250,14 +251,14 @@ partial class Calls : Form
         else
         {
             warned = false;
-            info.Text = on ? "Идёт запись. Сохраняется весь звук выбранного выхода." : Environment.TickCount64 < bannerUntil ? "Похоже, начался созвон. Проверьте звук и нажмите «Начать запись»." : saved ?? "Скажите пару слов и включите звук на ПК. Проверьте обе шкалы перед записью.";
+            info.Text = session.Owner is string source ? $"Автозапись • {AppExclusions.Label(source)}. Остановка через 20 с после освобождения микрофона." : on ? "Идёт запись. Сохраняется весь звук выбранного выхода." : Environment.TickCount64 < bannerUntil ? "Похоже, начался созвон. Проверьте звук и нажмите «Начать запись»." : saved ?? "Скажите пару слов и включите звук на ПК. Проверьте обе шкалы перед записью.";
         }
     }
     string? saved;
     async Task Stop()
     {
         if (busy || mix == null) return;
-        Dismiss(); ending.Reset(); busy = true; State(); elapsed.Stop(); info.Text = "Сохраняю запись…";
+        session.Stopped(Environment.TickCount64); Dismiss(); ending.Reset(); busy = true; State(); elapsed.Stop(); info.Text = "Сохраняю запись…";
         string? error = fault;
         lock (gate)
         {
@@ -282,6 +283,7 @@ partial class Calls : Form
             catch (Exception e) { error = e.Message + " Проверьте исходные файлы в папке записей."; }
             video = null;
         }
+        if (restoreMode is int mode) { boxes[2].SelectedIndex = mode; restoreMode = null; }
         busy = false; State(); SuspendPreview(); if (error == null && !Visible) icon.ShowBalloonTip(5000, "Запись сохранена", saved!, ToolTipIcon.Info); if (error != null) MessageBox.Show(error, "Проверьте запись");
     }
     [STAThread]

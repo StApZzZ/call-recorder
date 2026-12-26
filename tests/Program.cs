@@ -105,3 +105,42 @@ if (args.Contains("--download"))
     }
     finally { Directory.Delete(dir, true); }
 }
+
+var autoDir = Directory.CreateTempSubdirectory("AutoRulesTest-");
+try
+{
+    var location = Path.Combine(autoDir.FullName, "rules.json");
+    var rules = new AutoRules(location);
+    Check(!rules.Items.Any(), "no automatic apps by default");
+    rules.Set("Voice.exe", 0);
+    rules.Set("Video.exe", 1);
+    var restored = new AutoRules(location);
+    Check(restored.Mode("voice.exe") == 0 && restored.Mode("Video.exe") == 1 && restored.Mode("other.exe") == null, "persistent app capture modes");
+    restored.Set("Voice.exe", null);
+    Check(new AutoRules(location).Mode("voice.exe") == null, "disable rule");
+    File.WriteAllText(location, "bad");
+    Check(!new AutoRules(location).Items.Any(), "corrupt rules fail closed");
+}
+finally { autoDir.Delete(true); }
+var session = new AutoSession();
+(string? Start, bool Stop) Step(int t, params string[] apps) => session.Update(t * 1000, apps, session.Owner != null);
+Check(Step(0, "A") == default && Step(1, "A") == default && Step(2) == default, "brief mic use");
+Check(Step(3, "A") == default && Step(4, "A") == default && Step(5, "A") == default && Step(6, "a").Start == "a", "start after 3s for same app");
+session.Started("a");
+for (int t = 7; t < 26; t++) CheckNoAction(t, "B");
+void CheckNoAction(int t, params string[] apps) { if (Step(t, apps) != default) throw new Exception("unexpected action " + t); }
+Check(Step(26, "A") == default, "temporary mute");
+for (int t = 27; t < 47; t++) CheckNoAction(t, "B");
+Check(Step(47, "B").Stop, "other selected app cannot prolong recording");
+session.Stopped(47000);
+for (int t = 48; t < 51; t++) CheckNoAction(t, "B");
+Check(Step(51, "B").Start == "B", "next selected app");
+session.Started("B");
+session.Stopped(52000);
+for (int t = 53; t < 75; t++) CheckNoAction(t, "B");
+for (int t = 75; t < 88; t++) CheckNoAction(t);
+for (int t = 88; t < 91; t++) CheckNoAction(t, "B");
+Check(Step(91, "B").Start == "B", "manual stop stays stopped until next call");
+var manual = new AutoSession();
+for (int t = 0; t < 70; t++) if (manual.Update(t * 1000, t < 12 ? ["A"] : [], true) != default) throw new Exception("manual recording interrupted");
+Check(manual.Owner == null, "manual recording remains manual");

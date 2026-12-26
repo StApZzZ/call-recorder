@@ -66,7 +66,8 @@ partial class Calls
         hideAt = Environment.TickCount64 + seconds * 1000;
         popup.ResumeLayout(true); popup.Show();
     }
-    void QuickStart(int mode)
+    int? restoreMode;
+    void QuickStart(int mode, string? source = null)
     {
         if (switching || busy || mix != null) return;
         if (suspended) { suspended = false; Reload(); }
@@ -76,10 +77,12 @@ partial class Calls
             MessageBox.Show("Не удалось подключить устройства. Проверьте настройки звука.", "Созвоны");
             return;
         }
+        var previousMode = boxes[2].SelectedIndex;
         boxes[2].SelectedIndex = mode;
         Start();
+        if (source != null) { if (mix == null) boxes[2].SelectedIndex = previousMode; else restoreMode = previousMode; }
         if (mix == null) { SuspendPreview(); return; }
-        icon.ShowBalloonTip(4000, "Запись началась", mode == 0 ? "Только звук" : "Экран и звук", ToolTipIcon.Info);
+        icon.ShowBalloonTip(4000, source == null ? "Запись началась" : "Автозапись • " + AppExclusions.Label(source), mode == 0 ? "Только звук" : "Экран и звук", ToolTipIcon.Info);
     }
     void PromptStart(string[] apps)
     {

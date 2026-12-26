@@ -4,6 +4,9 @@ sealed class AppPicker : Form
 {
     record Entry(string Id, string Name, bool VisibleWindow);
     readonly AppExclusions rules;
+    readonly AutoRules? automatic;
+    readonly Action<string, int?>? setMode;
+    public bool IsAutomatic => automatic != null;
     readonly Action<string, bool> change;
     readonly TextBox query = new() { PlaceholderText = "Поиск по названию или EXE", BorderStyle = BorderStyle.None, AccessibleName = "Поиск приложений" };
     readonly CheckBox background = new() { Text = "Показывать фоновые процессы", AutoSize = true };
@@ -64,16 +67,18 @@ sealed class AppPicker : Form
     {
         c.SetBounds(x, y, w, h); Controls.Add(c); return c;
     }
-    public AppPicker(AppExclusions exclusions, Action<string, bool> apply, Icon logo)
+    public AppPicker(AppExclusions exclusions, Action<string, bool> apply, Icon logo, AutoRules? auto = null, Action<string, int?>? configure = null)
     {
+        automatic = auto; setMode = configure;
+        string title = IsAutomatic ? "Автозапись" : "Исключения";
         SuspendLayout(); rules = exclusions; change = apply;
-        Text = "Созвоны  ·  Исключения"; Icon = logo; BackColor = Design.Canvas; ForeColor = Design.Ink;
+        Text = "Созвоны  ·  " + title; Icon = logo; BackColor = Design.Canvas; ForeColor = Design.Ink;
         Font = new Font("Segoe UI", 10); AutoScaleDimensions = new SizeF(96, 96); AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(544, 592); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen; DoubleBuffered = true;
-        Add(new Label { Text = "Исключения", Font = new Font("Segoe UI", 19, FontStyle.Bold) }, 22, 16, 330, 42);
+        Add(new Label { Text = title, Font = new Font("Segoe UI", 19, FontStyle.Bold) }, 22, 16, 330, 42);
         refresh = Add(new SoftButton { Text = "Обновить", ForeColor = Design.Accent }, 399, 20, 121, 36);
-        Add(new Label { Text = "Какие приложения не должны вызывать напоминания?", ForeColor = Design.Muted }, 25, 64, 495, 25);
+        Add(new Label { Text = IsAutomatic ? "Старт через 3 с работы микрофона, стоп через 20 с паузы." : "Какие приложения не должны вызывать напоминания?", ForeColor = Design.Muted }, 25, 64, 495, 25);
         running = Add(new SoftButton { Text = "Запущенные" }, 24, 101, 244, 39);
         excluded = Add(new SoftButton(), 276, 101, 244, 39);
         Add(query, 63, 164, 440, 26); list.Controls.Add(empty);
@@ -106,6 +111,16 @@ sealed class AppPicker : Form
     {
         savedOnly = saved; query.Clear(); Render(); query.Focus();
     }
+    void Choose(SoftButton button, string id)
+    {
+        if (automatic == null) { change(id, !rules.Items.Contains(id, StringComparer.OrdinalIgnoreCase)); return; }
+        var menu = new ContextMenuStrip();
+        menu.Items.Add("Только звук", null, (_, _) => setMode!(id, 0));
+        menu.Items.Add("Весь выбранный экран и звук", null, (_, _) => setMode!(id, 1));
+        if (automatic.Mode(id) != null) menu.Items.Add("Отключить автозапись", null, (_, _) => setMode!(id, null));
+        menu.Closed += (_, _) => { if (IsHandleCreated) BeginInvoke(menu.Dispose); else menu.Dispose(); };
+        menu.Show(button, 0, button.Height);
+    }
     async Task RefreshList()
     {
         if (scanning) return;
@@ -117,8 +132,8 @@ sealed class AppPicker : Form
     public void Render(bool retain = false)
     {
         if (IsDisposed) return;
-        var saved = rules.Items.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        excluded.Text = $"Исключённые  ·  {saved.Count}";
+        var saved = (automatic?.Items ?? rules.Items).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        excluded.Text = (IsAutomatic ? "Включено" : "Исключённые") + $"  ·  {saved.Count}";
         running.BackColor = excluded.ForeColor = savedOnly ? Color.White : Design.Accent;
         excluded.BackColor = running.ForeColor = savedOnly ? Design.Accent : Color.White;
         background.Visible = !savedOnly;
@@ -151,7 +166,7 @@ sealed class AppPicker : Form
                 var toggle = new SoftButton();
                 toggle.Click += (_, _) =>
                 {
-                    if (toggle.Tag is string id) change(id, !rules.Items.Contains(id, StringComparer.OrdinalIgnoreCase));
+                    if (toggle.Tag is string id) Choose(toggle, id);
                 };
                 pool.Add((badge, name, detail, toggle));
                 list.Controls.AddRange([badge, name, detail, toggle]);
@@ -170,14 +185,23 @@ sealed class AppPicker : Form
             line.toggle.BackColor = ignored ? Design.Canvas : Design.Soft;
             line.toggle.Text = ignored ? "Вернуть" : "+ Исключить";
             line.toggle.AccessibleName = (ignored ? "Вернуть " : "Исключить ") + row.Name;
+            if (IsAutomatic)
+            {
+                bool blocked = rules.Items.Contains(row.Id, StringComparer.OrdinalIgnoreCase);
+                line.toggle.Enabled = !blocked;
+                line.toggle.Text = blocked ? "Исключено" : automatic!.Mode(row.Id) switch { 0 => "Звук  ▾", 1 => "Экран + звук  ▾", _ => "+ Включить" };
+                line.toggle.AccessibleName = row.Name + " — " + line.toggle.Text;
+                line.toggle.BackColor = ignored ? Design.Accent : Design.Soft;
+                line.toggle.ForeColor = ignored ? Color.White : Design.Accent;
+            }
             line.toggle.Tag = row.Id;
             line.badge.Visible = line.name.Visible = line.detail.Visible = line.toggle.Visible = true;
         }
         foreach (var line in pool.Skip(i)) line.badge.Visible = line.name.Visible = line.detail.Visible = line.toggle.Visible = false;
-        empty.Text = scanning ? "Получаю список…" : term.Length > 0 ? "Нет совпадений" : savedOnly ? "Исключений пока нет" : "Нет приложений с открытыми окнами";
+        empty.Text = scanning ? "Получаю список…" : term.Length > 0 ? "Нет совпадений" : savedOnly ? (IsAutomatic ? "Автозапись пока не настроена" : "Исключений пока нет") : "Нет приложений с открытыми окнами";
         empty.Visible = i == 0;
         list.ResumeLayout(true);
 
-        hint.Text = "Правило действует для всего приложения, включая все вкладки браузера. Звук в записи останется.";
+        hint.Text = IsAutomatic ? "Любой доступ к микрофону, включая диктовку и все вкладки браузера. Записывается весь звук выхода." : "Правило действует для всего приложения, включая все вкладки браузера. Звук в записи останется.";
     }
 }

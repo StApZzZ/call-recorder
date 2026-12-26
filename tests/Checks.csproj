@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Include="../CallDetector.cs" />
     <Compile Include="../AppExclusions.cs" />
+    <Compile Include="../Automatic.cs" />
     <Compile Include="../Releases.cs" />
     <Compile Include="../Installer.cs" />
     <PackageReference Include="NAudio" Version="2.2.1" />
