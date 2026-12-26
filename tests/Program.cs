@@ -38,3 +38,44 @@ Check(!Poll(271, 300, false), "stop cancels pending prompt");
 Check(Releases.Parse("a\trefs/tags/v1.10.0\nb\trefs/tags/v1.9.9\nc\trefs/tags/v2.0.0-beta") == new Version(1, 10, 0), "stable numeric versions only");
 try { Releases.Parse("bad"); throw new Exception(); } catch (FormatException) { Console.WriteLine("OK invalid response"); }
 if (args.Contains("--online")) Console.WriteLine("GitHub latest: " + await Releases.Latest());
+
+if (args.Contains("--package"))
+{
+    var package = Path.GetFullPath(args[Array.IndexOf(args, "--package") + 1]);
+    var version = Version.Parse(args[Array.IndexOf(args, "--package") + 2]);
+    var dir = Directory.CreateTempSubdirectory("CallRecorderTests-").FullName;
+    try
+    {
+        string staged = Path.Combine(dir, "staged.exe");
+        Installer.Verify(package, version, staged);
+        Check(File.Exists(staged), "signed release");
+        File.Delete(staged);
+        try { Installer.Verify(package, new Version(version.Major + 1, 0, 0), staged); throw new Exception(); }
+        catch (InvalidDataException) { Console.WriteLine("OK version mismatch"); }
+        File.Delete(staged);
+        var bytes = File.ReadAllBytes(Path.Combine(package, "package.zip"));
+        bytes[0] ^= 1;
+        File.WriteAllBytes(Path.Combine(dir, "package.zip"), bytes);
+        File.Copy(Path.Combine(package, "package.sig"), Path.Combine(dir, "package.sig"));
+        try { Installer.Verify(dir, version, staged); throw new Exception(); }
+        catch (InvalidDataException) { Check(!File.Exists(staged), "reject tampered archive before extraction"); }
+        string old = Path.Combine(dir, "Recorder.exe");
+        File.WriteAllText(old, "previous");
+        File.WriteAllText(staged, "invalid");
+        try { await Installer.Switch(old, staged); throw new Exception(); }
+        catch (System.ComponentModel.Win32Exception) { Check(File.ReadAllText(old) == "previous", "rollback after failed launch"); }
+    }
+    finally { Directory.Delete(dir, true); }
+}
+if (args.Contains("--download"))
+{
+    var version = Version.Parse(args[Array.IndexOf(args, "--download") + 1]);
+    var dir = Directory.CreateTempSubdirectory("CallRecorderDownload-").FullName;
+    try
+    {
+        var staged = Path.Combine(dir, "Recorder.exe");
+        await Installer.Fetch(version, staged);
+        Console.WriteLine("Verified downloaded EXE SHA256 " + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(staged))));
+    }
+    finally { Directory.Delete(dir, true); }
+}

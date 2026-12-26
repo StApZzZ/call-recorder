@@ -100,7 +100,7 @@ partial class Calls : Form
         B("Папка записей", 256, 483, 220, 41, (_, _) => { try { Directory.CreateDirectory(folder); Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true }); } catch (Exception e) { MessageBox.Show(e.Message); } });
         SetupReminders();
         timer.Tick += async (_, _) => await Tick();
-        FormClosing += async (_, e) => { if (busy) { e.Cancel = true; return; } if (mix != null) { e.Cancel = true; await Stop(); return; } timer.Stop(); Release(); icon.Dispose(); devices.Dispose(); };
+        FormClosing += async (_, e) => { if (switching || busy) { e.Cancel = true; return; } if (mix != null) { e.Cancel = true; await Stop(); return; } timer.Stop(); Release(); icon.Dispose(); devices.Dispose(); };
     }
     void Reload()
     {
@@ -189,6 +189,7 @@ partial class Calls : Form
     }
     void Start()
     {
+        if (switching || busy || mix != null) return;
         try
         {
             Dismiss(); Directory.CreateDirectory(folder); stem = Path.Combine(folder, DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss-fff"));
@@ -299,7 +300,11 @@ partial class Calls : Form
         bool tray = args.Contains("--tray", StringComparer.OrdinalIgnoreCase);
         using var signal = new EventWaitHandle(false, EventResetMode.AutoReset,
             @"Local\StApZzZ.CallRecorder.Show", out bool first);
-        if (!first)
+        var handoff = Environment.GetEnvironmentVariable(Installer.ReadyVariable);
+        Environment.SetEnvironmentVariable(Installer.ReadyVariable, null);
+        using var ready = tray && Guid.TryParseExact(handoff, "N", out var id) &&
+            EventWaitHandle.TryOpenExisting(Installer.EventName(id), out var handle) ? handle : null;
+        if (!first && ready == null)
         {
             if (!tray) signal.Set();
             return;
@@ -310,6 +315,17 @@ partial class Calls : Form
         // Keep the form hidden at sign-in, but create its handle so tray Exit works.
         _ = window.Handle;
         window.timer.Tick += (_, _) => { if (signal.WaitOne(0)) window.RestoreWindow(); };
+        if (ready != null)
+        {
+            bool notified = false;
+            window.timer.Tick += (_, _) =>
+            {
+                if (notified) return;
+                notified = true;
+                ready.Set();
+                window.icon.ShowBalloonTip(5000, "Созвоны обновлены", $"Установлена версия {Releases.Installed}.", ToolTipIcon.Info);
+            };
+        }
         window.timer.Start();
         if (!tray) window.RestoreWindow();
         Application.Run();

@@ -16,10 +16,12 @@ internal static class Releases
         }
         return stable.Max() ?? throw new FormatException();
     }
-    public static async Task<Version> Latest()
+    public static async Task<Version> Latest() => Parse(await Git("ls-remote", "--tags", "--refs", Repo + ".git"));
+    public static Task Download(string destination) => Git("clone", "--depth=1", "--single-branch", "--no-tags", "--branch", "windows-updates", Repo + ".git", destination);
+    static async Task<string> Git(params string[] args)
     {
         string git = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Git", "cmd", "git.exe");
-        var config = new ProcessStartInfo(git, "-c credential.helper= -c credential.helper=manager ls-remote --tags --refs " + Repo + ".git")
+        var config = new ProcessStartInfo(git)
         {
             UseShellExecute = false,
             CreateNoWindow = true,
@@ -27,6 +29,8 @@ internal static class Releases
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
+        foreach (var arg in new[] { "-c", "credential.helper=", "-c", "credential.helper=manager", "-c", "core.hooksPath=NUL" }.Concat(args))
+            config.ArgumentList.Add(arg);
         config.Environment["GIT_TERMINAL_PROMPT"] = "0";
         config.Environment["GCM_INTERACTIVE"] = "Never";
         using var p = Process.Start(config)!;
@@ -37,6 +41,6 @@ internal static class Releases
         catch (OperationCanceledException) { if (!p.HasExited) p.Kill(true); throw; }
         await errors;
         if (p.ExitCode != 0) throw new IOException();
-        return Parse(await output);
+        return await output;
     }
 }

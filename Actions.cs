@@ -50,7 +50,7 @@ partial class Calls
 
     Notice? notice;
     long hideAt, nextUpdate;
-    bool checking;
+    bool checking, downloading, switching;
     Version? announced;
     readonly ToolStripMenuItem updates = new("Проверить обновления");
     void Dismiss()
@@ -67,7 +67,7 @@ partial class Calls
     }
     void QuickStart(int mode)
     {
-        if (busy || mix != null) return;
+        if (switching || busy || mix != null) return;
         if (suspended) { suspended = false; Reload(); }
         if (fault != null || !action.Enabled)
         {
@@ -105,13 +105,13 @@ partial class Calls
         {
             audio.Enabled = screen.Enabled = !busy && mix == null;
             stop.Enabled = !busy && mix != null;
-            updates.Enabled = !checking;
+            updates.Enabled = !checking && !downloading && !busy && mix == null;
         };
         timer.Tick += (_, _) =>
         {
             long now = Environment.TickCount64;
             if (notice != null && (notice.IsDisposed || now >= hideAt)) Dismiss();
-            if (!checking && now >= nextUpdate && !busy && mix == null && notice == null) _ = CheckUpdates(false);
+            if (!checking && !downloading && now >= nextUpdate && !busy && mix == null && notice == null) _ = CheckUpdates(false);
         };
         FormClosed += (_, _) => Dismiss();
     }
@@ -136,12 +136,11 @@ partial class Calls
                 if (manual) MessageBox.Show($"Установлена актуальная версия {Releases.Installed}.", "Созвоны");
                 return;
             }
-            if (manual) { OpenReleases(latest); return; }
-            if (mix != null || busy || notice != null) { nextUpdate = Environment.TickCount64 + 60000; return; }
-            if (announced == latest) return;
+            if (mix != null || busy || notice is { IsDisposed: false }) { nextUpdate = Environment.TickCount64 + 60000; return; }
+            if (!manual && announced == latest) return;
             announced = latest;
-            ShowNotice(new Notice($"Доступна версия {latest}", $"Установлена версия {Releases.Installed}. Обновление можно скачать с GitHub.",
-                ("Открыть релиз", () => OpenReleases(latest)), ("Позже", () => { announced = null; nextUpdate = Environment.TickCount64 + 3600000; }
+            ShowNotice(new Notice($"Доступна версия {latest}", $"Сейчас установлена {Releases.Installed}. После обновления программа перезапустится в трее.",
+                ("Обновить", async () => await Upgrade(latest)), ("Позже", () => { announced = null; nextUpdate = Environment.TickCount64 + 3600000; }
             )));
         }
         catch
@@ -149,5 +148,51 @@ partial class Calls
             if (manual && !IsDisposed) MessageBox.Show("Проверка не удалась. Проверьте сеть и доступ Git к приватному репозиторию.", "Созвоны");
         }
         finally { checking = false; }
+    }
+
+    async Task Upgrade(Version version)
+    {
+        if (downloading || busy || mix != null || version <= Releases.Installed) return;
+        Dismiss();
+        downloading = true;
+        string exe = Environment.ProcessPath!;
+        string staged = exe + "." + Guid.NewGuid().ToString("N") + ".exe";
+        try
+        {
+            updates.Text = "Загружается обновление…";
+            icon.ShowBalloonTip(4000, "Созвоны", $"Скачиваю и проверяю версию {version}.", ToolTipIcon.Info);
+            await Task.Run(() => Installer.Fetch(version, staged));
+            if (IsDisposed) return;
+            if (mix != null || busy || notice is { IsDisposed: false })
+            {
+                announced = null;
+                nextUpdate = Environment.TickCount64 + 60000;
+                return;
+            }
+            switching = true;
+            timer.Stop();
+            Enabled = false;
+            icon.Visible = false;
+            await Installer.Switch(exe, staged);
+            switching = false;
+            Close();
+        }
+        catch
+        {
+            if (IsDisposed) return;
+            switching = false;
+            Enabled = true;
+            icon.Visible = true;
+            timer.Start();
+            if (mix == null && !busy && notice is not { IsDisposed: false })
+                ShowNotice(new Notice("Обновление не удалось", "Проверьте доступ к GitHub и повторите попытку. Текущая версия работает.",
+                    ("Повторить", async () => await Upgrade(version)), ("Открыть релиз", () => OpenReleases(version))));
+        }
+        finally
+        {
+            downloading = false;
+            if (!IsDisposed) updates.Text = "Проверить обновления";
+            try { File.Delete(staged); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
     }
 }

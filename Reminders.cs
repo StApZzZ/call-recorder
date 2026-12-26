@@ -46,7 +46,7 @@ partial class Calls
         {
             var recording = mix;
             bool active = await Task.Run(CallDetector.OtherMicActive);
-            if (IsDisposed || !remind.Checked) return;
+            if (IsDisposed || switching || !remind.Checked) return;
             remind.Text = "Напоминать о начале и конце звонка";
             if (recording != mix || busy) return;
             bool started = detector.Update(now, active, mix != null);
