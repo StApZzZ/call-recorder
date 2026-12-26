@@ -47,9 +47,10 @@ class Mix : IDisposable
 }
 partial class Calls : Form
 {
-    readonly Color ink = Color.FromArgb(25, 39, 62), blue = Color.FromArgb(37, 84, 199);
+    readonly Color ink = Design.Ink, blue = Design.Accent;
+    readonly Icon idleIcon = Design.Logo(Design.Accent), liveIcon = Design.Logo(Design.Red);
     readonly ComboBox[] boxes = new ComboBox[4];
-    readonly ProgressBar[] bars = new ProgressBar[2];
+    readonly LevelMeter[] bars = new LevelMeter[2];
     readonly Label[] levels = new Label[2];
     readonly Label info, clock;
     readonly Button action, refresh;
@@ -69,38 +70,49 @@ partial class Calls : Form
     readonly NotifyIcon icon = new() { Icon = SystemIcons.Information, Text = "Созвоны" };
     record Device(MMDevice Audio) { public override string ToString() => Audio.FriendlyName; }
     T Put<T>(T c, int x, int y, int w, int h) where T : Control { c.SetBounds(x, y, w, h); Controls.Add(c); return c; }
-    Label L(string s, int x, int y, int w, int h, float size = 10, bool bold = false) => Put(new Label { Text = s, Font = new Font("Segoe UI", size, bold ? FontStyle.Bold : FontStyle.Regular), TextAlign = ContentAlignment.MiddleLeft }, x, y, w, h);
+    Label L(string s, int x, int y, int w, int h, float size = 10, bool bold = false) => Put(new Label { BackColor = Color.Transparent, Text = s, Font = new Font("Segoe UI", size, bold ? FontStyle.Bold : FontStyle.Regular), TextAlign = ContentAlignment.MiddleLeft }, x, y, w, h);
     Button B(string s, int x, int y, int w, int h, EventHandler click)
     {
-        var b = Put(new Button { Text = s, FlatStyle = FlatStyle.Flat, BackColor = Color.White, Cursor = Cursors.Hand }, x, y, w, h); b.FlatAppearance.BorderSize = 0; b.Click += click; return b;
+        var b = Put(new SoftButton { Text = s, FlatStyle = FlatStyle.Flat, BackColor = Color.White, Cursor = Cursors.Hand }, x, y, w, h); b.FlatAppearance.BorderSize = 0; b.Click += click; return b;
     }
     public Calls()
     {
-        Text = "Созвоны " + Releases.Installed; Font = new Font("Segoe UI", 10); ForeColor = ink; BackColor = Color.FromArgb(243, 246, 251);
+        SuspendLayout(); Text = "Созвоны " + Releases.Installed; Font = new Font("Segoe UI", 10); ForeColor = ink; BackColor = Design.Canvas; Icon = idleIcon; icon.Icon = idleIcon; DoubleBuffered = true;
         AutoScaleDimensions = new SizeF(96, 96); AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(500, 583); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen;
-        L("Запись созвона", 24, 12, 300, 46, 19, true); clock = L("00:00:00", 350, 13, 140, 44, 16, true);
+        ClientSize = new Size(528, 600); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen;
+        L("Созвоны", 82, 15, 220, 48, 20, true); clock = L("00:00:00", 350, 18, 148, 42, 16, true); clock.TextAlign = ContentAlignment.MiddleCenter; clock.ForeColor = blue;
+        L("Режим записи", 26, 76, 200, 25, 10, true); L("Экран", 263, 76, 230, 25, 10, true);
         for (int i = 0; i < 4; i++)
         {
             int j = i;
-            boxes[i] = Put(new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, DropDownWidth = 550 }, i == 3 ? 232 : 24, i < 2 ? 194 + i * 99 : 76, i < 2 ? 452 : i == 2 ? 198 : 244, 30);
+            boxes[i] = Put(new ComboBox { FlatStyle = FlatStyle.Flat, ForeColor = ink, DropDownStyle = ComboBoxStyle.DropDownList, DropDownWidth = 550 }, i == 3 ? 264 : i < 2 ? 41 : 26, i < 2 ? 198 + i * 107 : 106, i < 2 ? 446 : i == 2 ? 220 : 239, 30);
             if (i < 2)
             {
-                L(i == 0 ? "Мой микрофон" : "Звук компьютера", 24, 162 + i * 99, 225, 29, 11, true);
-                levels[i] = L("", 250, 162 + i * 99, 226, 28); levels[i].TextAlign = ContentAlignment.MiddleRight;
-                bars[i] = Put(new ProgressBar { Maximum = 1000 }, 24, 229 + i * 99, 452, 11);
+                L(i == 0 ? "Мой микрофон" : "Звук компьютера", 38, 164 + i * 107, 225, 29, 11, true);
+                levels[i] = L("", 262, 164 + i * 107, 226, 28); levels[i].TextAlign = ContentAlignment.MiddleRight;
+                bars[i] = Put(new LevelMeter(), 41, 233 + i * 107, 446, 9);
                 boxes[i].SelectedIndexChanged += (_, _) => { if (!loading) Preview(); };
             }
         }
         boxes[2].Items.AddRange(new object[] { "Только звук", "Экран и звук" }); boxes[2].SelectedIndexChanged += (_, _) => boxes[3].Enabled = boxes[2].SelectedIndex == 1; boxes[2].SelectedIndex = 0;
-        L("Выберите тот же выход звука, что и в приложении звонка.", 24, 111, 456, 41, 9);
-        info = L("", 24, 351, 452, 54);
-        action = B("Начать запись", 24, 414, 452, 54, async (_, _) => { if (mix == null) Start(); else await Stop(); }); action.Font = new Font(Font, FontStyle.Bold); action.ForeColor = Color.White;
-        refresh = B("Обновить устройства", 24, 483, 220, 41, (_, _) => Reload());
-        B("Папка записей", 256, 483, 220, 41, (_, _) => { try { Directory.CreateDirectory(folder); Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true }); } catch (Exception e) { MessageBox.Show(e.Message); } });
-        SetupReminders();
+
+        info = L("", 28, 368, 472, 55); info.ForeColor = Design.Muted;
+        action = B("Начать запись", 24, 431, 480, 54, async (_, _) => { if (mix == null) Start(); else await Stop(); }); action.Font = new Font(Font, FontStyle.Bold); action.ForeColor = Color.White;
+        refresh = B("Обновить устройства", 24, 496, 234, 41, (_, _) => Reload());
+        B("Папка записей", 270, 496, 234, 41, (_, _) => { try { Directory.CreateDirectory(folder); Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true }); } catch (Exception e) { MessageBox.Show(e.Message); } });
+        B("Исключения", 354, 548, 150, 38, (_, _) => ShowPicker()).ForeColor = blue;
+        SetupReminders(); ResumeLayout(true);
         timer.Tick += async (_, _) => await Tick();
         FormClosing += async (_, e) => { if (switching || busy) { e.Cancel = true; return; } if (mix != null) { e.Cancel = true; await Stop(); return; } timer.Stop(); Release(); icon.Dispose(); devices.Dispose(); };
+    }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        var g = e.Graphics;
+        g.ScaleTransform(DeviceDpi / 96f, DeviceDpi / 96f);
+        Design.Wave(g, 24, 16, 46, blue);
+        Design.Fill(g, new Rectangle(344, 17, 160, 45), 16, mix == null ? Design.Soft : Color.MistyRose);
+        for (int i = 0; i < 2; i++) Design.Fill(g, new Rectangle(24, 153 + 107 * i, 480, 100), 16, Color.White);
     }
     void Reload()
     {
@@ -177,7 +189,7 @@ partial class Calls : Form
     {
         bool on = mix != null;
         action.Text = busy ? "Сохранение…" : on ? "Остановить и сохранить" : "Начать запись";
-        action.BackColor = on ? Color.Firebrick : blue;
+        action.BackColor = on ? Design.Red : blue; icon.Icon = on ? liveIcon : idleIcon; clock.ForeColor = on ? Design.Red : blue; Invalidate();
         foreach (var b in boxes) b.Enabled = !on && !busy;
         boxes[3].Enabled &= boxes[2].SelectedIndex == 1; refresh.Enabled = !busy && !on;
         action.Enabled = !busy && (on || fault == null); icon.Text = on ? "Созвоны • идёт запись" : "Созвоны • открыть двойным щелчком";
@@ -218,7 +230,7 @@ partial class Calls : Form
                 bars[i].Value = (int)(1000 * Math.Min(1, Math.Sqrt(peak[i]))); peak[i] *= .6f;
                 long age = heard[i] == 0 ? long.MaxValue : Environment.TickCount64 - heard[i];
                 levels[i].Text = age < 1600 ? "Есть сигнал" : age < 15000 ? "Пауза" : "Нет сигнала";
-                levels[i].ForeColor = age < 1600 ? Color.SeaGreen : Color.SaddleBrown;
+                levels[i].ForeColor = age < 1600 ? Color.SeaGreen : Design.Muted;
                 if (age >= 15000) missing += (i == 0 ? "микрофон " : "звук ПК");
             }
             try { if (on) mix!.Pump(elapsed.Elapsed.TotalSeconds); } catch (Exception e) { fault = e.Message; }

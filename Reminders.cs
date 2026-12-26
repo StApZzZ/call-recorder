@@ -4,9 +4,16 @@ partial class Calls
     CallDetector detector = new();
     readonly AppExclusions exclusions = new();
     readonly ToolStripMenuItem ignoredMenu = new("Исключённые приложения");
+    AppPicker? picker;
+    void ShowPicker()
+    {
+        if (picker is { IsDisposed: false }) { picker.WindowState = FormWindowState.Normal; picker.Activate(); return; }
+        picker = new AppPicker(exclusions, ChangeExclusion, idleIcon);
+        picker.Show();
+    }
     void RefreshExclusions()
     {
-        ignoredMenu.DropDownItems.Clear();
+        foreach (var item in ignoredMenu.DropDownItems.Cast<ToolStripItem>().ToArray()) item.Dispose();
         foreach (var app in exclusions.Items)
             ignoredMenu.DropDownItems.Add("Вернуть уведомления для " + AppExclusions.Label(app).Replace("&", "&&"),
                 null, (_, _) => ChangeExclusion(app, false));
@@ -24,6 +31,7 @@ partial class Calls
         if (ignore) Dismiss();
         bannerUntil = 0;
         detector = new CallDetector();
+        if (picker is { IsDisposed: false }) { picker.Render(true); return; }
         icon.ShowBalloonTip(4000, "Созвоны", AppExclusions.Label(app) + (ignore ?
             " больше не вызывает напоминаний. Вернуть их можно в меню трея." : " снова вызывает напоминания."), ToolTipIcon.Info);
     }
@@ -32,12 +40,13 @@ partial class Calls
     bool scanning, suspended;
     void SetupReminders()
     {
-        Put(remind, 24, 534, 460, 32);
+        Put(remind, 26, 551, 324, 32); FormClosed += (_, _) => picker?.Close();
         icon.Visible = true;
         icon.BalloonTipClicked += (_, _) => RestoreWindow();
         icon.DoubleClick += (_, _) => RestoreWindow();
         var menu = new ContextMenuStrip();
         menu.Items.Add("Открыть", null, (_, _) => RestoreWindow());
+        menu.Items.Add("Настроить исключения…", null, (_, _) => ShowPicker());
         menu.Items.Add(ignoredMenu);
         menu.Opening += (_, _) => RefreshExclusions();
         if (exclusions.LoadFailed) icon.ShowBalloonTip(5000, "Созвоны", "Не удалось прочитать список исключений.", ToolTipIcon.Warning);

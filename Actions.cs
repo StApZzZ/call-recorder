@@ -5,14 +5,15 @@ partial class Calls
 {
     sealed class Notice : Form
     {
+        protected override void OnPaint(PaintEventArgs e) { base.OnPaint(e); using var brush = new SolidBrush(Design.Accent); e.Graphics.FillRectangle(brush, 0, 0, Width, 4 * DeviceDpi / 96); }
         protected override bool ShowWithoutActivation => true;
         public Notice(string title, string body, params (string label, Action click)[] actions)
         {
-            AutoScaleDimensions = new SizeF(96, 96);
+            SuspendLayout(); AutoScaleDimensions = new SizeF(96, 96);
             AutoScaleMode = AutoScaleMode.Dpi;
             Font = new Font("Segoe UI", 10);
-            BackColor = Color.FromArgb(238, 244, 255);
-            ForeColor = Color.FromArgb(25, 39, 62);
+            BackColor = Design.Canvas;
+            ForeColor = Design.Ink;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
             TopMost = true;
@@ -20,19 +21,19 @@ partial class Calls
             ClientSize = new Size(398, 148);
             Controls.Add(new Label { Text = title, Font = new Font("Segoe UI", 13, FontStyle.Bold), Bounds = new Rectangle(16, 12, 330, 32) });
             Controls.Add(new Label { Text = body, Bounds = new Rectangle(16, 47, 368, 46) });
-            var close = new Button { Text = "×", Bounds = new Rectangle(353, 8, 35, 32), FlatStyle = FlatStyle.Flat };
+            var close = new SoftButton { Text = "×", Bounds = new Rectangle(353, 8, 35, 32), FlatStyle = FlatStyle.Flat };
             close.FlatAppearance.BorderSize = 0;
             close.Click += (_, _) => Close();
             Controls.Add(close);
             int x = 16, width = 374 / actions.Length;
             foreach (var item in actions)
             {
-                var button = new Button
+                var button = new SoftButton
                 {
                     Text = item.label,
                     Bounds = new Rectangle(x, 96, width - 8, 38),
                     FlatStyle = FlatStyle.Flat,
-                    BackColor = x == 16 ? Color.FromArgb(37, 84, 199) : Color.White,
+                    BackColor = x == 16 ? Design.Accent : Color.White,
                     ForeColor = x == 16 ? Color.White : ForeColor
                 };
                 button.FlatAppearance.BorderSize = 0;
@@ -63,7 +64,7 @@ partial class Calls
         Dismiss();
         notice = popup;
         hideAt = Environment.TickCount64 + seconds * 1000;
-        popup.Show();
+        popup.ResumeLayout(true); popup.Show();
     }
     void QuickStart(int mode)
     {
@@ -89,12 +90,12 @@ partial class Calls
         if (known.Length > 0)
         {
             popup.ClientSize = new Size(398, 192);
-            var ignore = new Button
+            var ignore = new SoftButton
             {
                 Bounds = new Rectangle(16, 140, 366, 38),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.White,
-                Text = "Не напоминать для " + AppExclusions.Label(known[0]).Replace("&", "&&"),
+                Text = "Не напоминать для " + AppExclusions.Label(known[0]),
                 AutoEllipsis = true
             };
             ignore.FlatAppearance.BorderSize = 0;
