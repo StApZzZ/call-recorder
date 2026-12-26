@@ -98,7 +98,7 @@ partial class Calls : Form
         action = B("Начать запись", 24, 414, 452, 54, async (_, _) => { if (mix == null) Start(); else await Stop(); }); action.Font = new Font(Font, FontStyle.Bold); action.ForeColor = Color.White;
         refresh = B("Обновить устройства", 24, 483, 220, 41, (_, _) => Reload());
         B("Папка записей", 256, 483, 220, 41, (_, _) => { try { Directory.CreateDirectory(folder); Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true }); } catch (Exception e) { MessageBox.Show(e.Message); } });
-        SetupReminders(); Shown += (_, _) => { Reload(); timer.Start(); };
+        SetupReminders();
         timer.Tick += async (_, _) => await Tick();
         FormClosing += async (_, e) => { if (busy) { e.Cancel = true; return; } if (mix != null) { e.Cancel = true; await Stop(); return; } timer.Stop(); Release(); icon.Dispose(); devices.Dispose(); };
     }
@@ -290,10 +290,22 @@ partial class Calls : Form
             m.Pump(4, true); return;
         }
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2); Application.EnableVisualStyles();
-        Application.Run(new Calls());
+        bool tray = args.Contains("--tray", StringComparer.OrdinalIgnoreCase);
+        using var signal = new EventWaitHandle(false, EventResetMode.AutoReset,
+            @"Local\StApZzZ.CallRecorder.Show", out bool first);
+        if (!first)
+        {
+            if (!tray) signal.Set();
+            return;
+        }
+        using var window = new Calls();
+        window.suspended = true;
+        window.FormClosed += (_, _) => Application.ExitThread();
+        // Keep the form hidden at sign-in, but create its handle so tray Exit works.
+        _ = window.Handle;
+        window.timer.Tick += (_, _) => { if (signal.WaitOne(0)) window.RestoreWindow(); };
+        window.timer.Start();
+        if (!tray) window.RestoreWindow();
+        Application.Run();
     }
 }
-
-
-
-
