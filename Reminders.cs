@@ -13,9 +13,9 @@ partial class Calls
         icon.DoubleClick += (_, _) => RestoreWindow();
         var menu = new ContextMenuStrip();
         menu.Items.Add("Открыть", null, (_, _) => RestoreWindow());
-        menu.Items.Add("Выход", null, (_, _) => { RestoreWindow(); Close(); });
+        SetupActions(menu); menu.Items.Add("Выход", null, (_, _) => { RestoreWindow(); Close(); });
         icon.ContextMenuStrip = menu;
-        remind.CheckedChanged += (_, _) => { ending.Reset(); bannerUntil = 0; remind.Text = "Напоминать о начале и конце звонка"; };
+        remind.CheckedChanged += (_, _) => { Dismiss(); ending.Reset(); bannerUntil = 0; remind.Text = "Напоминать о начале и конце звонка"; };
         Resize += (_, _) =>
         {
             if (WindowState != FormWindowState.Minimized) return;
@@ -52,14 +52,12 @@ partial class Calls
             bool started = detector.Update(now, active, mix != null);
             if (mix != null)
             {
-                if (ending.Update(now, active))
-                    icon.ShowBalloonTip(15000, "Созвон закончился?",
-                        "Запись продолжается. Нажмите здесь, затем выберите «Остановить и сохранить».", ToolTipIcon.Info);
+                if (ending.Update(now, active)) PromptStop(); else if (active && notice != null) Dismiss();
                 return;
             }
             if (!started) return;
             bannerUntil = Environment.TickCount64 + 30000;
-            icon.ShowBalloonTip(10000, "Начался созвон?", "Другое приложение использует микрофон. Нажмите, чтобы открыть окно записи.", ToolTipIcon.Info);
+            PromptStart();
         }
         catch (Exception)
         {

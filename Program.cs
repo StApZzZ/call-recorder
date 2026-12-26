@@ -76,7 +76,7 @@ partial class Calls : Form
     }
     public Calls()
     {
-        Text = "Созвоны"; Font = new Font("Segoe UI", 10); ForeColor = ink; BackColor = Color.FromArgb(243, 246, 251);
+        Text = "Созвоны " + Releases.Installed; Font = new Font("Segoe UI", 10); ForeColor = ink; BackColor = Color.FromArgb(243, 246, 251);
         AutoScaleDimensions = new SizeF(96, 96); AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(500, 583); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen;
         L("Запись созвона", 24, 12, 300, 46, 19, true); clock = L("00:00:00", 350, 13, 140, 44, 16, true);
@@ -107,8 +107,9 @@ partial class Calls : Form
         loading = true; Release();
         try
         {
-            boxes[3].Items.Clear(); int n = 0;
+            int selected = boxes[3].SelectedIndex; boxes[3].Items.Clear(); int n = 0;
             foreach (var s in Screen.AllScreens) { var r = s.Bounds; boxes[3].Items.Add($"Экран {++n} • {r.Width} × {r.Height}" + (s.Primary ? " (осн.)" : "")); if (s.Primary) boxes[3].SelectedIndex = n - 1; }
+            if (selected >= 0 && selected < n) boxes[3].SelectedIndex = selected;
             for (int i = 0; i < 2; i++)
             {
                 var b = boxes[i]; string? old = (b.SelectedItem as Device)?.Audio.ID;
@@ -190,7 +191,7 @@ partial class Calls : Form
     {
         try
         {
-            Directory.CreateDirectory(folder); stem = Path.Combine(folder, DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss-fff"));
+            Dismiss(); Directory.CreateDirectory(folder); stem = Path.Combine(folder, DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss-fff"));
             if (boxes[2].SelectedIndex == 1)
             {
                 var r = Screen.AllScreens[boxes[3].SelectedIndex].Bounds;
@@ -243,7 +244,7 @@ partial class Calls : Form
     async Task Stop()
     {
         if (busy || mix == null) return;
-        ending.Reset(); busy = true; State(); elapsed.Stop(); info.Text = "Сохраняю запись…";
+        Dismiss(); ending.Reset(); busy = true; State(); elapsed.Stop(); info.Text = "Сохраняю запись…";
         string? error = fault;
         lock (gate)
         {
@@ -268,7 +269,7 @@ partial class Calls : Form
             catch (Exception e) { error = e.Message + " Проверьте исходные файлы в папке записей."; }
             video = null;
         }
-        busy = false; State(); SuspendPreview(); if (error != null) MessageBox.Show(error, "Проверьте запись");
+        busy = false; State(); SuspendPreview(); if (error == null && !Visible) icon.ShowBalloonTip(5000, "Запись сохранена", saved!, ToolTipIcon.Info); if (error != null) MessageBox.Show(error, "Проверьте запись");
     }
     [STAThread]
     static void Main(string[] args)

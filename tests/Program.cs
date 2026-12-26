@@ -35,3 +35,6 @@ Poll(251, 255, true);
 Poll(256, 270, false);
 end.Reset();
 Check(!Poll(271, 300, false), "stop cancels pending prompt");
+Check(Releases.Parse("a\trefs/tags/v1.10.0\nb\trefs/tags/v1.9.9\nc\trefs/tags/v2.0.0-beta") == new Version(1, 10, 0), "stable numeric versions only");
+try { Releases.Parse("bad"); throw new Exception(); } catch (FormatException) { Console.WriteLine("OK invalid response"); }
+if (args.Contains("--online")) Console.WriteLine("GitHub latest: " + await Releases.Latest());
