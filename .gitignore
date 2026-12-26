@@ -1,0 +1,7 @@
+bin/
+obj/
+*.user
+*.wav
+*.mp4
+*.mkv
+.vs/
