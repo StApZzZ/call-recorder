@@ -1,7 +1,8 @@
 partial class Calls
 {
+    readonly CallEndDetector ending = new();
     readonly CallDetector detector = new();
-    readonly CheckBox remind = new() { Checked = true, Text = "Напоминать о звонках, пока программа открыта" };
+    readonly CheckBox remind = new() { Checked = true, Text = "Напоминать о начале и конце звонка" };
     long nextScan, bannerUntil;
     bool scanning, suspended;
     void SetupReminders()
@@ -14,7 +15,7 @@ partial class Calls
         menu.Items.Add("Открыть", null, (_, _) => RestoreWindow());
         menu.Items.Add("Выход", null, (_, _) => { RestoreWindow(); Close(); });
         icon.ContextMenuStrip = menu;
-        remind.CheckedChanged += (_, _) => { bannerUntil = 0; remind.Text = "Напоминать о звонках, пока программа открыта"; };
+        remind.CheckedChanged += (_, _) => { ending.Reset(); bannerUntil = 0; remind.Text = "Напоминать о начале и конце звонка"; };
         Resize += (_, _) =>
         {
             if (WindowState != FormWindowState.Minimized) return;
@@ -43,10 +44,20 @@ partial class Calls
         scanning = true;
         try
         {
+            var recording = mix;
             bool active = await Task.Run(CallDetector.OtherMicActive);
             if (IsDisposed || !remind.Checked) return;
-            remind.Text = "Напоминать о звонках, пока программа открыта";
-            if (!detector.Update(now, active, mix != null || busy)) return;
+            remind.Text = "Напоминать о начале и конце звонка";
+            if (recording != mix || busy) return;
+            bool started = detector.Update(now, active, mix != null);
+            if (mix != null)
+            {
+                if (ending.Update(now, active))
+                    icon.ShowBalloonTip(15000, "Созвон закончился?",
+                        "Запись продолжается. Нажмите здесь, затем выберите «Остановить и сохранить».", ToolTipIcon.Info);
+                return;
+            }
+            if (!started) return;
             bannerUntil = Environment.TickCount64 + 30000;
             icon.ShowBalloonTip(10000, "Начался созвон?", "Другое приложение использует микрофон. Нажмите, чтобы открыть окно записи.", ToolTipIcon.Info);
         }

@@ -14,3 +14,24 @@ Check(!d.Update(8000, false, false) && !d.Update(10000, true, false), "brief mut
 Check(!d.Update(23000, true, false) && d.Update(26000, true, false), "next call");
 Check(!d.Update(40000, true, true) && !d.Update(44000, true, false), "recording suppression");
 Console.WriteLine("Windows microphone session scan: " + CallDetector.OtherMicActive());
+
+var end = new CallEndDetector();
+bool Poll(int from, int through, bool active)
+{
+    bool notified = false;
+    for (int t = from; t <= through; t++) notified |= end.Update(t * 1000L, active);
+    return notified;
+}
+Check(!Poll(0, 25, false), "no call during recording");
+Check(!Poll(26, 27, true) && !Poll(28, 50, false), "ignore brief microphone use");
+Check(!Poll(51, 56, true) && !Poll(57, 76, false), "no premature end");
+Check(!Poll(77, 80, true) && !Poll(81, 100, false), "resume resets end timer");
+Check(Poll(101, 101, false) && end.PromptVisible && !Poll(102, 140, false), "one prompt after 20 seconds");
+Check(!Poll(141, 145, true) && !end.PromptVisible, "resume hides banner");
+Check(!Poll(146, 150, false) && !Poll(200, 219, false) && Poll(220, 220, false), "scan gap and second call");
+end.Reset();
+Check(!end.PromptVisible && !Poll(221, 250, false), "new recording resets previous call");
+Poll(251, 255, true);
+Poll(256, 270, false);
+end.Reset();
+Check(!Poll(271, 300, false), "stop cancels pending prompt");

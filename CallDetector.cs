@@ -52,3 +52,39 @@ internal sealed class CallDetector
         return found;
     }
 }
+
+// Only count continuous successful observations during the current recording.
+internal sealed class CallEndDetector
+{
+    long? activeSince, quietSince, previous;
+    bool confirmed;
+    public bool PromptVisible { get; private set; }
+
+    public void Reset()
+    {
+        activeSince = quietSince = previous = null;
+        confirmed = PromptVisible = false;
+    }
+
+    public bool Update(long now, bool active)
+    {
+        if (previous.HasValue && now - previous.Value > 2500)
+            activeSince = quietSince = null;
+        previous = now;
+        if (active)
+        {
+            quietSince = null;
+            PromptVisible = false;
+            activeSince ??= now;
+            if (now - activeSince.Value >= 3000) confirmed = true;
+            return false;
+        }
+        activeSince = null;
+        if (!confirmed) return false;
+        quietSince ??= now;
+        if (now - quietSince.Value < 20000) return false;
+        confirmed = false;
+        PromptVisible = true;
+        return true;
+    }
+}

@@ -223,6 +223,11 @@ partial class Calls : Form
         }
         if (video?.HasExited == true) fault = "Остановился захват экрана. Проверьте папку записей.";
         if (fault != null) { info.Text = fault; action.Enabled = false; if (on) await Stop(); return; }
+        if (on && ending.PromptVisible)
+        {
+            info.Text = "Созвон закончился? Запись продолжается. Нажмите «Остановить и сохранить», если разговор завершён.";
+            return;
+        }
         if (on && elapsed.Elapsed.TotalSeconds >= 15 && missing != "")
         {
             info.Text = "Нет сигнала 15 секунд или дольше. Проверьте " + missing.Trim() + ".";
@@ -238,7 +243,7 @@ partial class Calls : Form
     async Task Stop()
     {
         if (busy || mix == null) return;
-        busy = true; State(); elapsed.Stop(); info.Text = "Сохраняю запись…";
+        ending.Reset(); busy = true; State(); elapsed.Stop(); info.Text = "Сохраняю запись…";
         string? error = fault;
         lock (gate)
         {
